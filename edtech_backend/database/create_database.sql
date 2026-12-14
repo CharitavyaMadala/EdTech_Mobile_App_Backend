@@ -1,0 +1,2 @@
+CREATE DATABASE IF NOT EXISTS lms_db;
+USE lms_db;

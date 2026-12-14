@@ -1,0 +1,122 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Razorpay Test Payment</title>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+</head>
+<body>
+    <h2>Web Design Basics - Test Payment</h2>
+    <p>Amount: ₹999</p>
+
+    <button id="payButton">Pay ₹999</button>
+
+    <p id="message"></p>
+
+    <script>
+        const payButton = document.getElementById("payButton");
+        const message = document.getElementById("message");
+
+        payButton.addEventListener("click", async function () {
+            payButton.disabled = true;
+            message.textContent = "Creating payment order...";
+
+            try {
+                const token = prompt("Paste your student JWT access token:");
+
+                if (!token) {
+                    message.textContent = "Login token is required.";
+                    payButton.disabled = false;
+                    return;
+                }
+
+                const orderResponse = await fetch(
+                    "http://127.0.0.1:8000/api/payments/create-order/",
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Authorization": "Bearer " + token
+                        },
+                        body: JSON.stringify({ course_id: 2 })
+                    }
+                );
+
+                const order = await orderResponse.json();
+
+                if (!orderResponse.ok) {
+                    throw new Error(order.error || "Could not create order.");
+                }
+
+                const options = {
+                    key: order.key_id,
+                    amount: order.amount,
+                    currency: order.currency,
+                    name: "EdTech",
+                    description: order.course_title,
+                    order_id: order.order_id,
+
+                    handler: async function (response) {
+                        message.textContent = "Verifying payment...";
+
+                        try {
+                            const verifyResponse = await fetch(
+                                "http://127.0.0.1:8000/api/payments/verify/",
+                                {
+                                    method: "POST",
+                                    headers: {
+                                        
+                                        "Content-Type": "application/json",
+                                        "Authorization": "Bearer " + token
+                                    },
+                                    body: JSON.stringify({
+                                        razorpay_order_id: response.razorpay_order_id,
+                                        razorpay_payment_id: response.razorpay_payment_id,
+                                        razorpay_signature: response.razorpay_signature
+                                    })
+                                }
+                            );
+
+                            const result = await verifyResponse.json();
+
+                            if (!verifyResponse.ok) {
+                                throw new Error(result.error || "Verification failed.");
+                            }
+
+                            message.textContent =
+                                result.message + " Enrollment: " + result.enrollment_status;
+                        } catch (error) {
+                            message.textContent = error.message;
+                        }
+                    },
+
+                    modal: {
+                        ondismiss: function () {
+                            message.textContent = "Checkout closed.";
+                            payButton.disabled = false;
+                        }
+                    },
+
+                    theme: {
+                        color: "#3399cc"
+                    }
+                };
+
+                const checkout = new Razorpay(options);
+
+                checkout.on("payment.failed", function (response) {
+                    message.textContent =
+                        "Payment failed: " + response.error.description;
+                    payButton.disabled = false;
+                });
+
+                checkout.open();
+
+            } catch (error) {
+                message.textContent = error.message;
+                payButton.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>
